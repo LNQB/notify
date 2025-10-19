@@ -1,0 +1,197 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/**
+ * =========================
+ * ENUM DEFINITIONS
+ * =========================
+ */
+enum NotifTemplateStatus {
+  draft
+  public
+  cancel
+}
+
+enum NotifChannelStatus {
+  queued
+  sent
+  delivered
+  failed
+}
+
+enum NotifCategoryStatus {
+  active
+  inactive
+  deleted
+}
+
+/**
+ * =========================
+ * NOTIFICATION CORE TABLES
+ * =========================
+ */
+model NotificationCategory {
+  id          String              @id @default(uuid()) @db.Uuid
+  name        String
+  description String
+  status      NotifCategoryStatus
+  createdAt   DateTime            @default(now()) @map("created_at")
+  updatedAt   DateTime            @default(now()) @updatedAt @map("updated_at")
+
+  templates NotificationTemplate[]
+
+  @@index([status, name])
+  @@map("notification_categories")
+}
+
+model NotificationTemplate {
+  id                 String              @id @default(uuid()) @db.Uuid
+  name               String
+  templateCategoryId String              @map("template_category_id") @db.Uuid
+  subjectTmpl        String              @map("subject_tmpl")
+  bodyTmpl           String              @map("body_tmpl")
+  version            String
+  isUsed             Boolean             @map("is_used")
+  status             NotifTemplateStatus
+  createdAt          DateTime            @default(now()) @map("created_at")
+  updatedAt          DateTime            @default(now()) @updatedAt @map("updated_at")
+
+  category      NotificationCategory @relation(fields: [templateCategoryId], references: [id])
+  notifications Notification[]
+
+  @@index([status, templateCategoryId])
+  @@map("notification_templates")
+}
+
+model Notification {
+  id         String   @id @default(uuid()) @db.Uuid
+  templateId String   @map("template_id") @db.Uuid
+  data       Json
+  priority   String
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+
+  template   NotificationTemplate    @relation(fields: [templateId], references: [id])
+  recipients NotificationRecipient[]
+
+  @@map("notifications")
+}
+
+model NotificationRecipient {
+  id             String   @id @default(uuid()) @db.Uuid
+  notificationId String   @map("notification_id") @db.Uuid
+  receiverId     String   @map("receiver_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at")
+
+  notification Notification                  @relation(fields: [notificationId], references: [id])
+  receiver     User                          @relation(fields: [receiverId], references: [id])
+  inapps       NotificationInappChannel[]
+  emails       NotificationEmailChannel[]
+  telegrams    NotificationTelegramChannel[]
+
+  @@index([notificationId])
+  @@map("notification_recipients")
+}
+
+/**
+ * =========================
+ * CHANNEL TABLES
+ * =========================
+ */
+model NotificationInappChannel {
+  id          String             @id @default(uuid()) @db.Uuid
+  recipientId String             @map("recipient_id") @db.Uuid
+  status      NotifChannelStatus
+  readAt      DateTime?          @map("read_at")
+
+  recipient NotificationRecipient @relation(fields: [recipientId], references: [id])
+
+  @@index([recipientId, status, id])
+  @@map("notification_inapp_channels")
+}
+
+model NotificationEmailChannel {
+  id          String             @id @default(uuid()) @db.Uuid
+  recipientId String             @map("recipient_id") @db.Uuid
+  status      NotifChannelStatus
+
+  recipient NotificationRecipient @relation(fields: [recipientId], references: [id])
+
+  @@index([recipientId, status, id])
+  @@map("notification_email_channels")
+}
+
+model NotificationTelegramChannel {
+  id             String             @id @default(uuid()) @db.Uuid
+  recipientId    String             @map("recipient_id") @db.Uuid
+  telegramChatId String             @map("telegram_chat_id")
+  status         NotifChannelStatus
+
+  recipient NotificationRecipient @relation(fields: [recipientId], references: [id])
+
+  @@index([recipientId, status, id])
+  @@map("notification_telegram_channels")
+}
+
+/**
+ * =========================
+ * SUPPORTING TABLES
+ * =========================
+ */
+model UserTelegram {
+  id             String @id @default(uuid()) @db.Uuid
+  userId         String @map("user_id") @db.Uuid
+  telegramChatId String @map("telegram_chat_id")
+  user           User   @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@map("user_telegrams")
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  username     String   @db.VarChar(50)
+  email        String   @db.VarChar(50)
+  phone        String   @db.VarChar(15)
+  password     String   @db.VarChar(60)
+  avatar       String?
+  role         String
+  status       String   @db.VarChar(20)
+  tokenVersion Int      @map("token_version")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at")
+
+  notificationRecipients NotificationRecipient[]
+  userTelegrams          UserTelegram[]
+
+  @@map("users")
+}
+
+model Setting {
+  id                        String   @id @default(uuid()) @db.Uuid
+  moneyToPointRate          Int      @map("money_to_point_rate")
+  minEventDurationMinutes   Int      @map("min_event_duration_minutes")
+  minEventLeadDays          Int      @map("min_event_lead_days")
+  maxReservationHoldMinutes Int      @map("max_reservation_hold_minutes")
+  minSellingDurationMinutes Int      @map("min_selling_duration_minutes")
+  paymentFeePercent         Decimal  @map("payment_fee_percent")
+  maxFullRefundHours        Int      @map("max_full_refund_hours")
+  systemEmail               String   @map("system_email")
+  version                   String
+  inUsed                    Boolean  @map("in_used")
+  status                    String
+  createdAt                 DateTime @default(now()) @map("created_at")
+  updatedAt                 DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("settings")
+}

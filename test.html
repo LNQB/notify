@@ -1,0 +1,14 @@
+<script src="https://cdn.ably.com/lib/ably.min-1.js"></script>
+<script>
+(async () => {
+  const authUrl = "http://localhost:3000/api/ably/token";
+  const ably = new Ably.Realtime({ authUrl });
+  const userId = "<USER_UUID>"; // ID thật trong bảng users
+  const channel = ably.channels.get(`user:${userId}:notify`);
+
+  channel.subscribe("inapp.notify", (msg) => {
+    console.log("✅ Nhận realtime:", msg.data);
+    alert("New In-App: " + msg.data.title);
+  });
+})();
+</script>
